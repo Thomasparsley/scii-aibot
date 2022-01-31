@@ -1,4 +1,5 @@
 from logging import FATAL
+
 import sc2
 from sc2.bot_ai import BotAI
 from sc2.data import Target
@@ -14,12 +15,10 @@ from sc2.units import Units
 
 
 # TODO:
-# Build enginere bay <-- DONE
 # Also build missile turrent
-# Build starport max 2 and medivac for heilng and logic for medivac <-- DONE
 # Also start producing helion, max 10
 
-class MarineRush(BotAI):
+class ParsleyBot(BotAI):
 
     async def on_step(self, iteration):
         """Method executed by each iteration of the game."""
@@ -64,7 +63,7 @@ class MarineRush(BotAI):
         if not self.can_afford(UnitTypeId.SCV) or not cc.is_idle:
             return
 
-        if self.supply_workers <= self.townhalls.amount * 21 and self.supply_workers <= 60:
+        if self.supply_workers <= self.townhalls.amount * 21 and self.supply_workers <= 55:
             cc.train(UnitTypeId.SCV)
 
     async def refinery_build(self, cc: Unit):
@@ -160,7 +159,7 @@ class MarineRush(BotAI):
         if self.tech_requirement_progress(UnitTypeId.BARRACKS) != 1:
             return
 
-        if barracks_amount > 5:
+        if barracks_amount >= 6:
             return
 
         if not self.can_afford(UnitTypeId.BARRACKS) or self.already_pending(UnitTypeId.BARRACKS):
@@ -169,7 +168,7 @@ class MarineRush(BotAI):
         for cc in self.townhalls.ready:
             position = None
 
-            if barracks_amount - 1 <= self.townhalls.ready.amount:
+            if barracks_amount - 2 <= self.townhalls.ready.amount:
                 position = cc.position.towards(self.game_info.map_center, 7)
                 position = await self.find_placement(UnitTypeId.BARRACKS,
                                                      near=position,
@@ -221,7 +220,7 @@ class MarineRush(BotAI):
         if self.tech_requirement_progress(UnitTypeId.FACTORY) != 1:
             return
 
-        if factory_amount > 5:
+        if factory_amount >= 4:
             return
 
         if not self.can_afford(UnitTypeId.FACTORY) or self.already_pending(UnitTypeId.FACTORY):
@@ -317,39 +316,22 @@ class MarineRush(BotAI):
 
         marine_amount = self.units(UnitTypeId.MARINE).amount
         marauder_amount = self.units(UnitTypeId.MARAUDER).amount
-        reaper_amount = self.units(UnitTypeId.REAPER).amount
-        hellion_amount = self.units(UnitTypeId.HELLION).amount
         medivac_amount = self.units(UnitTypeId.MEDIVAC).amount
-        viking_amount = self.units(UnitTypeId.VIKING).amount
 
         if barracks_amount > 0:
-            # MARAUDER units
-            if marauder_amount <= 15 and self.can_afford(UnitTypeId.MARAUDER):
+            if marauder_amount <= 20 and self.can_afford(UnitTypeId.MARAUDER):
                 await self.train_unit(UnitTypeId.BARRACKS, UnitTypeId.MARAUDER)
 
-            # MARINE units
-            if marine_amount <= 25 and self.can_afford(UnitTypeId.MARINE):
+            if marine_amount <= 20 and self.can_afford(UnitTypeId.MARINE):
                 await self.train_unit(UnitTypeId.BARRACKS, UnitTypeId.MARINE)
-
-            # REAPER units
-            if self.can_afford(UnitTypeId.REAPER):
-                if reaper_amount < marine_amount and reaper_amount < 5:
-                    await self.train_unit(UnitTypeId.BARRACKS, UnitTypeId.REAPER)
 
         if starport_amount > 0:
             if medivac_amount <= 5 and self.can_afford(UnitTypeId.MEDIVAC):
                 await self.train_unit(UnitTypeId.STARPORT, UnitTypeId.MEDIVAC)
 
-            """ if viking_amount < 6 and self.can_afford(UnitTypeId.VIKI):
-                await self.train_unit(UnitTypeId.STARPORT, UnitTypeId.VIKING) """
-
         if factory_amount > 0:
-            # SIEGE TANK units
             if self.can_afford(UnitTypeId.SIEGETANK):
                 await self.train_unit(UnitTypeId.FACTORY, UnitTypeId.SIEGETANK)
-
-            if hellion_amount <= 5 and self.can_afford(UnitTypeId.HELLION):
-                await self.train_unit(UnitTypeId.FACTORY, UnitTypeId.HELLION)
 
     async def train_unit(self, from_structure, unit):
         for barrack in self.structures(from_structure).idle:
@@ -455,7 +437,7 @@ class MarineRush(BotAI):
         try:
             if self.townhalls.amount < 2:
                 await self.expand_now()
-            elif self.minerals >= 400 and self.townhalls.amount < 5:
+            elif self.minerals >= 700 and self.townhalls.amount <= 4:
                 await self.expand_now()
         except:
             return
@@ -472,6 +454,11 @@ class MarineRush(BotAI):
             if not enemies:
                 continue
 
+            if unit.type_id == UnitTypeId.SIEGETANK:
+                if unit.is_using_ability(AbilityId.SIEGEMODE_SIEGEMODE):
+                    unit(AbilityId.SIEGEBREAKERSIEGE_SIEGEMODE)
+                    continue
+
             in_range = enemies.in_attack_range_of(unit)
             if in_range:
                 scvs = in_range({UnitTypeId.SCV})
@@ -487,28 +474,38 @@ class MarineRush(BotAI):
 
                 unit.attack(e_min_hp)
             else:
+                if self.supply_used > 170:
+                    try:
+                        unit.attack(self.enemy_start_locations[0])
+                    except:
+                        pass
+                    continue
+
                 friends = self.units.filter(
                     lambda unit: not (
                         unit.type_id in {UnitTypeId.SCV, UnitTypeId.MEDIVAC})
                 ).closer_than(10, unit)
-                if friends.amount < 5:
-                    unit.move(self.units.filter(
-                        lambda u: u.tag != unit.tag).closest_to(unit))
+                if friends.amount < 8:
+                    not_self = self.units.filter(
+                        lambda u: u.tag != unit.tag)
 
-                if unit.type_id == UnitTypeId.SIEGETANK:
-                    if unit.is_using_ability(AbilityId.SIEGEMODE_SIEGEMODE):
-                        unit(AbilityId.SIEGEBREAKERSIEGE_SIEGEMODE)
+                    if not not_self:
                         continue
 
-                if friends.amount < 30:
+                    unit.move(
+                        not_self.further_than(10, unit).closest_to(unit))
                     continue
 
-                unit.attack(enemies.closest_to(unit))
+                try:
+                    unit.attack(enemies.closest_to(unit))
+                except:
+                    pass
 
     async def army_strategy(self):
         for medivac in self.units(UnitTypeId.MEDIVAC):
-            min_hp = min(self.units,
-                         key=lambda e: (e.health + e.shield, e.tag))
+            min_hp = min(self.units.filter(lambda unit: not (
+                unit.type_id in {UnitTypeId.SCV, UnitTypeId.MEDIVAC})),
+                key=lambda e: (e.health + e.shield, e.tag))
 
             if not min_hp:
                 break

@@ -5,8 +5,8 @@ from sc2 import Race, Difficulty
 from sc2.player import Bot, Computer
 
 # Load bot
-from marinerush_bot import MarineRush
-bot = Bot(Race.Terran, MarineRush())
+from parsley_bot import ParsleyBot
+bot = Bot(Race.Terran, ParsleyBot())
 
 # Start game
 if __name__ == '__main__':
@@ -18,7 +18,7 @@ if __name__ == '__main__':
     else:
         # Local game
         print("Starting local game...")
-        sc2.run_game(sc2.maps.get("sc2-ai-cup-2021"), [
-            Bot(sc2.Race.Terran, MarineRush()),
-            Computer(sc2.Race.Terran, sc2.Difficulty.Hard)
+        sc2.run_game(sc2.maps.get("sc2-ai-cup-2022"), [
+            Bot(sc2.Race.Terran, ParsleyBot()),
+            Computer(sc2.Race.Terran, sc2.Difficulty.VeryHard)
         ], realtime=False)
