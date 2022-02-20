@@ -19,6 +19,6 @@ if __name__ == '__main__':
         # Local game
         print("Starting local game...")
         sc2.run_game(sc2.maps.get("sc2-ai-cup-2022"), [
-            Bot(sc2.Race.Terran, ParsleyBot()),
+            bot,
             Computer(sc2.Race.Terran, sc2.Difficulty.VeryHard)
         ], realtime=False)
