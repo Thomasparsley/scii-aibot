@@ -25,30 +25,28 @@ UNIT_MOVE_DISTANCE = 0.1
 class ParsleyBot(BotAI):
 
     async def on_step(self, iteration):
+        await self.research()
+        self.army_training()
         self.army_attack()
         self.army_strategy()
         await self.expand()
 
-        if iteration % 15 == 0:
+        if iteration % 10 == 0:
             await self.supply_depot_build()
-            self.supply_depot_lower()
             await self.build_engineering_bay()
             await self.build_starport()
             await self.build_factory()
             await self.build_barracks()
 
-        self.army_training()
         self.train_scv()
         self.build_refinery()
-        await self.research()
 
         if iteration % 150 == 0:
-            """ self.refinery_gather()
-            self.minerals_gather() """
+            self.supply_depot_lower()
             await self.distribute_workers(5)
 
     def train_scv(self):
-        if self.workers.amount >= 70:
+        if self.workers.amount >= 80:
             return
 
         cc: 'Unit' = None
@@ -68,7 +66,7 @@ class ParsleyBot(BotAI):
         if cc_ammount >= 3:
             cc_ammount = 3
 
-        if self.supply_workers <= cc_ammount * (19 - cc_ammount):
+        if self.supply_workers <= cc_ammount * (20 - cc_ammount):
             cc.train(UnitTypeId.SCV)
 
     def build_refinery(self):
@@ -138,7 +136,7 @@ class ParsleyBot(BotAI):
         if self.workers.amount < 1:
             return
 
-        if self.supply_left > 12 or self.supply_used >= 200:
+        if self.supply_left > 11 or self.supply_used >= 200:
             return
 
         if not self.can_afford(UnitTypeId.SUPPLYDEPOT) or \
@@ -152,13 +150,36 @@ class ParsleyBot(BotAI):
             return
 
         map_center = self.game_info.map_center
-        position = cc.position.towards(map_center, distance=7)
+        position = cc.position.towards(map_center, distance=5)
 
-        await self.build(UnitTypeId.SUPPLYDEPOT, near=position, placement_step=2)
+        await self.build(UnitTypeId.SUPPLYDEPOT, near=position)
 
     def supply_depot_lower(self):
         for depot in self.structures(UnitTypeId.SUPPLYDEPOT).ready:
             depot(AbilityId.MORPH_SUPPLYDEPOT_LOWER)
+
+    async def _build_building(self, building_type: 'UnitTypeId'):
+        cc: 'Unit' = None
+        try:
+            cc = self.townhalls.ready.random
+        except:
+            return
+
+        map_center = self.game_info.map_center
+        position = cc.position.towards(map_center, distance=8)
+
+        possible_position_offset = Point2((2.5, -0.5))
+        possible_position: 'Point2' = position + possible_position_offset
+        possible_position_points = [
+            (possible_position + Point2((x - 0.25, y - 0.25))).rounded for x in range(0, 5) for y in range(0, 5)
+        ]
+
+        if all(
+            self.in_map_bounds(point) and
+            self.in_placement_grid(point) and
+            self.in_pathing_grid(point) for point in possible_position_points
+        ):
+            await self.build(building_type, near=position, placement_step=10)
 
     async def build_barracks(self):
         if self.workers.amount < 1:
@@ -170,29 +191,17 @@ class ParsleyBot(BotAI):
         if self.tech_requirement_progress(UnitTypeId.BARRACKS) != 1:
             return
 
-        if self.minerals <= 250:
+        if cc_ammount == 1 and barracks_amount >= 4:
+            return
+        elif cc_ammount == 2 and barracks_amount >= 5:
+            return
+        elif barracks_amount >= 7:
             return
 
-        if cc_ammount == 1 and barracks_amount >= 2:
-            return
-        elif cc_ammount == 2 and barracks_amount >= 3:
-            return
-        elif barracks_amount >= 4:
+        if not self.can_afford(UnitTypeId.BARRACKS):
             return
 
-        if not self.can_afford(UnitTypeId.BARRACKS) or self.already_pending(UnitTypeId.BARRACKS):
-            return
-
-        cc: 'Unit' = None
-        try:
-            cc = self.townhalls.ready.random
-        except:
-            return
-
-        map_center = self.game_info.map_center
-        position = cc.position.towards(map_center, distance=8)
-
-        await self.build(UnitTypeId.BARRACKS, near=position, placement_step=6)
+        await self._build_building(UnitTypeId.BARRACKS)
 
     async def build_factory(self):
         if self.workers.amount < 1:
@@ -204,26 +213,20 @@ class ParsleyBot(BotAI):
         if self.tech_requirement_progress(UnitTypeId.FACTORY) != 1:
             return
 
-        if cc_ammount == 1 and factory_amount >= 2:
+        if self.minerals <= 400:
             return
-        elif cc_ammount == 2 and factory_amount >= 3:
+
+        if cc_ammount == 1 and factory_amount >= 3:
             return
-        elif factory_amount >= 4:
+        elif cc_ammount == 2 and factory_amount >= 4:
+            return
+        elif factory_amount >= 5:
             return
 
         if not self.can_afford(UnitTypeId.FACTORY) or self.already_pending(UnitTypeId.FACTORY):
             return
 
-        cc: 'Unit' = None
-        try:
-            cc = self.townhalls.ready.random
-        except:
-            return
-
-        map_center = self.game_info.map_center
-        position = cc.position.towards(map_center, distance=8)
-
-        await self.build(UnitTypeId.FACTORY, near=position, placement_step=8)
+        await self._build_building(UnitTypeId.FACTORY)
 
     async def build_starport(self):
         if self.workers.amount < 1:
@@ -234,7 +237,7 @@ class ParsleyBot(BotAI):
         if self.tech_requirement_progress(UnitTypeId.STARPORT) != 1:
             return
 
-        if self.minerals <= 250:
+        if self.minerals <= 400:
             return
 
         if starport_amount >= 2:
@@ -250,9 +253,9 @@ class ParsleyBot(BotAI):
             return
 
         map_center = self.game_info.map_center
-        position = cc.position.towards(map_center, distance=8)
+        position = cc.position.towards(map_center, distance=7)
 
-        await self.build(UnitTypeId.STARPORT, near=position, placement_step=8)
+        await self.build(UnitTypeId.STARPORT, near=position, placement_step=6)
 
     async def build_engineering_bay(self):
         if self.workers.amount < 1:
@@ -260,6 +263,7 @@ class ParsleyBot(BotAI):
 
         engineering_bay_amount = self.structures(
             UnitTypeId.ENGINEERINGBAY).amount
+        barracks_amount = self.structures(UnitTypeId.BARRACKS).ready.amount
 
         if self.tech_requirement_progress(UnitTypeId.ENGINEERINGBAY) != 1:
             return
@@ -267,22 +271,13 @@ class ParsleyBot(BotAI):
         if self.minerals <= 250:
             return
 
-        if engineering_bay_amount >= 1:
+        if engineering_bay_amount >= 1 or barracks_amount < 1:
             return
 
         if not self.can_afford(UnitTypeId.ENGINEERINGBAY) or self.already_pending(UnitTypeId.ENGINEERINGBAY):
             return
 
-        cc: 'Unit' = None
-        try:
-            cc = self.townhalls.ready.random
-        except:
-            return
-
-        map_center = self.game_info.map_center
-        position = cc.position.towards(map_center, distance=8)
-
-        await self.build(UnitTypeId.ENGINEERINGBAY, near=position, placement_step=8)
+        await self._build_building(UnitTypeId.ENGINEERINGBAY)
 
     def barracks_amount(self):
         return self.structures(UnitTypeId.BARRACKS).ready.amount
@@ -301,10 +296,10 @@ class ParsleyBot(BotAI):
             if not self.can_afford(addon) or structure.add_on_tag:
                 continue
 
-            addon_offset: Point2 = Point2((2.5, -0.5))
-            addon_position: Point2 = structure.position + addon_offset
+            addon_offset = Point2((2.5, -0.5))
+            addon_position: 'Point2' = structure.position + addon_offset
             addon_points = [
-                (addon_position + Point2((x - 0.5, y - 0.5))).rounded for x in range(0, 2) for y in range(0, 2)
+                (addon_position + Point2((x - 0.25, y - 0.25))).rounded for x in range(0, 5) for y in range(0, 5)
             ]
 
             if all(
@@ -312,13 +307,14 @@ class ParsleyBot(BotAI):
                 self.in_placement_grid(addon_point) and
                 self.in_pathing_grid(addon_point) for addon_point in addon_points
             ):
-                structure.build(addon)
+                structure.build(addon, queue=True)
+                return
             else:
                 structure(AbilityId.LIFT)
 
-        for structure in self.structures(flying_building_type).idle:
-            x = random.randrange(-5, 5)
-            y = random.randrange(-5, 5)
+        for structure in self.structures(flying_building_type).ready.idle:
+            x = random.randrange(-7, 7)
+            y = random.randrange(-7, 7)
 
             position = structure.position + Point2((x, y))
             placement = await self.find_placement(
@@ -333,7 +329,12 @@ class ParsleyBot(BotAI):
                 structure(AbilityId.LAND, placement)
 
     async def research_barracks(self):
-        await self._researching(UnitTypeId.BARRACKSTECHLAB, UnitTypeId.BARRACKS, UnitTypeId.BARRACKSFLYING)
+        choise = random.randrange(0, 2)
+
+        if choise == 0:
+            await self._researching(UnitTypeId.BARRACKSTECHLAB, UnitTypeId.BARRACKS, UnitTypeId.BARRACKSFLYING)
+        else:
+            await self._researching(UnitTypeId.BARRACKSREACTOR, UnitTypeId.BARRACKS, UnitTypeId.BARRACKSFLYING)
 
     async def research_factory(self):
         await self._researching(UnitTypeId.FACTORYTECHLAB, UnitTypeId.FACTORY, UnitTypeId.FACTORYFLYING)
@@ -355,49 +356,49 @@ class ParsleyBot(BotAI):
 
                     unit.attack(des)
 
-        """ or self.already_pending(UnitTypeId.COMMANDCENTER) """
         if not self.can_afford(UnitTypeId.COMMANDCENTER):
             return
 
-        try:
-            if self.townhalls.amount < 4:
-                await self.expand_now()
-        except:
+        if self.townhalls.amount == 2 and self.supply_used < 60:
             return
+
+        if self.townhalls.amount == 3 and self.supply_used < 80:
+            return
+
+        if self.townhalls.amount >= 4:
+            return
+
+        await self.expand_now()
 
     def army_training_barracks(self):
         if self.barracks_amount() > 0:
             if self.can_afford(UnitTypeId.MARAUDER):
-                self.train_unit(UnitTypeId.BARRACKS, UnitTypeId.MARAUDER)
-                return
+                self._train_unit(UnitTypeId.BARRACKS, UnitTypeId.MARAUDER)
 
             if self.can_afford(UnitTypeId.MARINE):
-                self.train_unit(UnitTypeId.BARRACKS, UnitTypeId.MARINE)
-                return
+                self._train_unit(UnitTypeId.BARRACKS, UnitTypeId.MARINE)
 
     def army_training_factory(self):
         if self.factory_amount() > 0:
             if self.can_afford(UnitTypeId.SIEGETANK):
-                self.train_unit(UnitTypeId.FACTORY, UnitTypeId.SIEGETANK)
+                self._train_unit(UnitTypeId.FACTORY, UnitTypeId.SIEGETANK)
 
     def army_training_starport(self):
         medivac_amount = self.units(UnitTypeId.MEDIVAC).amount
 
         if self.starport_amount() > 0:
             if medivac_amount <= 5 and self.can_afford(UnitTypeId.MEDIVAC):
-                self.train_unit(UnitTypeId.STARPORT, UnitTypeId.MEDIVAC)
+                self._train_unit(UnitTypeId.STARPORT, UnitTypeId.MEDIVAC)
 
     def army_training(self):
-        if self.minerals <= 250:
-            return
-
         self.army_training_factory()
         self.army_training_barracks()
         self.army_training_starport()
 
-    def train_unit(self, from_structure, unit):
+    def _train_unit(self, from_structure, unit):
         try:
-            self.structures(from_structure).idle.random.train(unit)
+            structure = self.structures(from_structure).idle.random
+            structure.train(unit)
         except:
             pass
 
@@ -437,7 +438,7 @@ class ParsleyBot(BotAI):
         if y > self.game_info.map_size[1]:
             y = self.game_info.map_size[1]
 
-        return position.Point2(position.Pointlike((x, y)))
+        return Point2((x, y))
 
     def army_attack(self):
         enemies = self.enemy_units
@@ -457,8 +458,12 @@ class ParsleyBot(BotAI):
                     if unit.type_id == UnitTypeId.SIEGETANK:
                         unit(AbilityId.SIEGEMODE_SIEGEMODE)
 
-                    e_min_hp = min(in_sight,
-                                   key=lambda e: (e.health + e.shield, e.tag))
+                    e_min_hp: 'Unit' = min(in_sight,
+                                           key=lambda e: (e.health + e.shield, e.tag))
+
+                    if e_min_hp.is_flying and not unit.can_attack_air:
+                        unit.attack(in_sight.random)
+                        continue
 
                     try:
                         unit.attack(e_min_hp)
@@ -507,6 +512,7 @@ class ParsleyBot(BotAI):
                         position = nearest_enemy_structures.closest_to(
                             unit).position
                     else:
-                        position = self.random_location_variance(self.enemy_start_locations[0])
+                        position = self.random_location_variance(
+                            self.enemy_start_locations[0])
 
                     unit.attack(position)
