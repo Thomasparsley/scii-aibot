@@ -1,52 +1,56 @@
-import time
 import random
-from turtle import position
 
-import sc2
 from sc2.bot_ai import BotAI
-from sc2.data import Target
-from sc2.player import Bot, Computer
-from sc2.position import Point2, Pointlike
+from sc2.position import Point2
 
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.ability_id import AbilityId
-from sc2.ids.upgrade_id import UpgradeId
 
 from sc2.unit import Unit
-from sc2.units import Units
 
-UNIT_MOVE_DISTANCE = 0.1
-
-# TODO:
-# Missile turrent
-#
+MAX_WORKER_AMOUNT = 80
+MAX_SUPPLY = 200
 
 
 class ParsleyBot(BotAI):
 
     async def on_step(self, iteration):
-        await self.research()
-        self.army_training()
-        self.army_attack()
-        self.army_strategy()
         await self.expand()
+        self.minerals_gather()
 
-        if iteration % 10 == 0:
-            await self.supply_depot_build()
-            await self.build_engineering_bay()
-            await self.build_starport()
-            await self.build_factory()
-            await self.build_barracks()
+        await self.research()
+
+        await self.supply_depot_build()
+        await self.build_engineering_bay()
+        await self.build_starport()
+        await self.build_factory()
+        await self.build_barracks()
+
+        self.army_training()
 
         self.train_scv()
         self.build_refinery()
 
-        if iteration % 150 == 0:
+        if iteration % 75 == 0:
             self.supply_depot_lower()
             await self.distribute_workers(5)
 
+        self.army_strategy()
+        self.army_attack()
+
+    def minerals_gather(self):
+        for scv in self.workers.idle:
+            try:
+                cc = self.townhalls.ready.closest_to(scv.position)
+                if not cc:
+                    continue
+
+                scv.gather(self.mineral_field.closest_to(cc))
+            except:
+                return
+
     def train_scv(self):
-        if self.workers.amount >= 80:
+        if self.workers.amount >= MAX_WORKER_AMOUNT:
             return
 
         cc: 'Unit' = None
@@ -55,32 +59,29 @@ class ParsleyBot(BotAI):
         except:
             return
 
-        if not cc:
+        if not cc or not cc.is_idle:
             return
 
-        if not self.can_afford(UnitTypeId.SCV) or self.already_pending(UnitTypeId.SCV) or \
-                not cc.is_idle:
+        if not self.can_afford(UnitTypeId.SCV) or self.already_pending(UnitTypeId.SCV):
             return
 
         cc_ammount = self.townhalls.amount
         if cc_ammount >= 3:
             cc_ammount = 3
 
-        if self.supply_workers <= cc_ammount * (20 - cc_ammount):
+        if self.supply_workers <= cc_ammount * (21 - cc_ammount):
             cc.train(UnitTypeId.SCV)
 
     def build_refinery(self):
         barracks_amount = self.structures(UnitTypeId.BARRACKS).ready.amount
-        factory_amount = self.structures(UnitTypeId.FACTORY).ready.amount
 
-        if barracks_amount < 2 and factory_amount < 1:
+        if barracks_amount < 3:
             return
 
         if not self.can_afford(UnitTypeId.REFINERY) or self.already_pending(UnitTypeId.REFINERY):
             return
 
-        cc = None
-
+        cc: 'Unit' = None
         try:
             cc = self.townhalls.ready.random
         except:
@@ -103,40 +104,11 @@ class ParsleyBot(BotAI):
             worker.build_gas(geyser)
             break
 
-    def minerals_gather(self):
-        for scv in self.workers.idle:
-            try:
-                cc = self.townhalls.ready.closest_to(scv.position)
-                if not cc:
-                    continue
-
-                scv.gather(self.mineral_field.closest_to(cc))
-            except:
-                return
-
-    def refinery_gather(self):
-        if self.gas_buildings.ready.amount < 1:
-            return
-
-        if self.townhalls.amount == 1 or self.vespene > 500:
-            return
-        elif self.townhalls.amount == 2 or self.vespene > 750:
-            return
-        elif self.vespene > 1000:
-            return
-
-        for refinery in self.gas_buildings:
-            if refinery.assigned_harvesters < refinery.ideal_harvesters:
-
-                worker: Units = self.workers.closer_than(10, refinery)
-                if worker:
-                    worker.random.gather(refinery)
-
     async def supply_depot_build(self):
         if self.workers.amount < 1:
             return
 
-        if self.supply_left > 11 or self.supply_used >= 200:
+        if self.supply_left > 11 or self.supply_used >= MAX_SUPPLY:
             return
 
         if not self.can_afford(UnitTypeId.SUPPLYDEPOT) or \
@@ -165,13 +137,15 @@ class ParsleyBot(BotAI):
         except:
             return
 
-        map_center = self.game_info.map_center
-        position = cc.position.towards(map_center, distance=8)
+        position = await self.find_placement(building_type, near=cc.position, placement_step=10, max_distance=30)
+
+        if not position:
+            return
 
         possible_position_offset = Point2((2.5, -0.5))
         possible_position: 'Point2' = position + possible_position_offset
         possible_position_points = [
-            (possible_position + Point2((x - 0.25, y - 0.25))).rounded for x in range(0, 5) for y in range(0, 5)
+            (possible_position + Point2((x - 0.5, y - 0.5))).rounded for x in range(0, 2) for y in range(0, 2)
         ]
 
         if all(
@@ -191,11 +165,11 @@ class ParsleyBot(BotAI):
         if self.tech_requirement_progress(UnitTypeId.BARRACKS) != 1:
             return
 
-        if cc_ammount == 1 and barracks_amount >= 4:
+        if cc_ammount == 1 and barracks_amount >= 3:
             return
-        elif cc_ammount == 2 and barracks_amount >= 5:
+        elif cc_ammount == 2 and barracks_amount >= 4:
             return
-        elif barracks_amount >= 7:
+        elif barracks_amount >= 6:
             return
 
         if not self.can_afford(UnitTypeId.BARRACKS):
@@ -213,12 +187,9 @@ class ParsleyBot(BotAI):
         if self.tech_requirement_progress(UnitTypeId.FACTORY) != 1:
             return
 
-        if self.minerals <= 400:
+        if cc_ammount == 1 and factory_amount >= 2:
             return
-
-        if cc_ammount == 1 and factory_amount >= 3:
-            return
-        elif cc_ammount == 2 and factory_amount >= 4:
+        elif cc_ammount == 2 and factory_amount >= 3:
             return
         elif factory_amount >= 5:
             return
@@ -235,9 +206,6 @@ class ParsleyBot(BotAI):
         starport_amount = self.structures(UnitTypeId.STARPORT).amount
 
         if self.tech_requirement_progress(UnitTypeId.STARPORT) != 1:
-            return
-
-        if self.minerals <= 400:
             return
 
         if starport_amount >= 2:
@@ -266,9 +234,6 @@ class ParsleyBot(BotAI):
         barracks_amount = self.structures(UnitTypeId.BARRACKS).ready.amount
 
         if self.tech_requirement_progress(UnitTypeId.ENGINEERINGBAY) != 1:
-            return
-
-        if self.minerals <= 250:
             return
 
         if engineering_bay_amount >= 1 or barracks_amount < 1:
@@ -425,8 +390,8 @@ class ParsleyBot(BotAI):
         x = position[0]
         y = position[1]
 
-        x += ((random.randrange(-20, 20))/100) * position[0]
-        y += ((random.randrange(-20, 20))/100) * position[1]
+        x += ((random.randrange(-20, 20))/100) * x
+        y += ((random.randrange(-20, 20))/100) * y
 
         if x < 0:
             x = 0

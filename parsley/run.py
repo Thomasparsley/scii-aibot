@@ -21,4 +21,5 @@ if __name__ == '__main__':
         sc2.run_game(sc2.maps.get("sc2-ai-cup-2021"), [
             Bot(Race.Terran, ParsleyBot(), name=f"Bot1"),
             Bot(Race.Terran, ParsleyBot(), name=f"Bot2"),
+            #Computer(sc2.Race.Terran, Difficulty.Hard)
         ], realtime=False)
