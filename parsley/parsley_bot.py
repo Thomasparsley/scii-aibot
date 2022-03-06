@@ -1,4 +1,5 @@
 import random
+from typing import List, Set
 
 from sc2.bot_ai import BotAI
 from sc2.position import Point2
@@ -10,9 +11,14 @@ from sc2.unit import Unit
 
 MAX_WORKER_AMOUNT = 80
 MAX_SUPPLY = 200
+MIN_ARMY_SIZE = 25
 
 
 class ParsleyBot(BotAI):
+
+    async def on_start(self):
+        await super().on_start()
+        self.last_enemy_seen = 1
 
     async def on_step(self, iteration):
         await self.expand()
@@ -33,10 +39,10 @@ class ParsleyBot(BotAI):
 
         if iteration % 75 == 0:
             self.supply_depot_lower()
-            await self.distribute_workers(5)
+            await self.distribute_workers(4)
 
         self.army_strategy()
-        self.army_attack()
+        self.army_attack(iteration)
 
     def minerals_gather(self):
         for scv in self.workers.idle:
@@ -73,11 +79,6 @@ class ParsleyBot(BotAI):
             cc.train(UnitTypeId.SCV)
 
     def build_refinery(self):
-        barracks_amount = self.structures(UnitTypeId.BARRACKS).ready.amount
-
-        if barracks_amount < 3:
-            return
-
         if not self.can_afford(UnitTypeId.REFINERY) or self.already_pending(UnitTypeId.REFINERY):
             return
 
@@ -142,18 +143,7 @@ class ParsleyBot(BotAI):
         if not position:
             return
 
-        possible_position_offset = Point2((2.5, -0.5))
-        possible_position: 'Point2' = position + possible_position_offset
-        possible_position_points = [
-            (possible_position + Point2((x - 0.5, y - 0.5))).rounded for x in range(0, 2) for y in range(0, 2)
-        ]
-
-        if all(
-            self.in_map_bounds(point) and
-            self.in_placement_grid(point) and
-            self.in_pathing_grid(point) for point in possible_position_points
-        ):
-            await self.build(building_type, near=position, placement_step=10)
+        await self.build(building_type, near=position, placement_step=10)
 
     async def build_barracks(self):
         if self.workers.amount < 1:
@@ -208,7 +198,7 @@ class ParsleyBot(BotAI):
         if self.tech_requirement_progress(UnitTypeId.STARPORT) != 1:
             return
 
-        if starport_amount >= 2:
+        if starport_amount >= 3:
             return
 
         if not self.can_afford(UnitTypeId.STARPORT) or self.already_pending(UnitTypeId.STARPORT):
@@ -294,12 +284,7 @@ class ParsleyBot(BotAI):
                 structure(AbilityId.LAND, placement)
 
     async def research_barracks(self):
-        choise = random.randrange(0, 2)
-
-        if choise == 0:
-            await self._researching(UnitTypeId.BARRACKSTECHLAB, UnitTypeId.BARRACKS, UnitTypeId.BARRACKSFLYING)
-        else:
-            await self._researching(UnitTypeId.BARRACKSREACTOR, UnitTypeId.BARRACKS, UnitTypeId.BARRACKSFLYING)
+        await self._researching(UnitTypeId.BARRACKSTECHLAB, UnitTypeId.BARRACKS, UnitTypeId.BARRACKSFLYING)
 
     async def research_factory(self):
         await self._researching(UnitTypeId.FACTORYTECHLAB, UnitTypeId.FACTORY, UnitTypeId.FACTORYFLYING)
@@ -312,16 +297,16 @@ class ParsleyBot(BotAI):
         if self.destructables:
             for cc in self.townhalls.ready:
                 des = self.destructables.closest_to(cc)
-                if des.distance_to(self.enemy_start_locations[0]) < 30:
+                if des.distance_to(cc) > 20:
                     continue
 
                 for unit in self.units.idle:
-                    if unit.type_id == UnitTypeId.SCV:
+                    if unit.type_id == UnitTypeId.SCV or unit.type_id == UnitTypeId.MEDIVAC:
                         continue
 
                     unit.attack(des)
 
-        if not self.can_afford(UnitTypeId.COMMANDCENTER):
+        if not self.can_afford(UnitTypeId.COMMANDCENTER) or self.already_pending(UnitTypeId.COMMANDCENTER):
             return
 
         if self.townhalls.amount == 2 and self.supply_used < 60:
@@ -356,9 +341,9 @@ class ParsleyBot(BotAI):
                 self._train_unit(UnitTypeId.STARPORT, UnitTypeId.MEDIVAC)
 
     def army_training(self):
+        self.army_training_starport()
         self.army_training_factory()
         self.army_training_barracks()
-        self.army_training_starport()
 
     def _train_unit(self, from_structure, unit):
         try:
@@ -370,28 +355,55 @@ class ParsleyBot(BotAI):
     def army_strategy(self):
         for medivac in self.units(UnitTypeId.MEDIVAC):
             try:
-                min_hp = min(self.units.filter(lambda unit: not (
-                    unit.type_id in {UnitTypeId.SCV, UnitTypeId.MEDIVAC})),
-                    key=lambda e: (e.health + e.shield, e.tag))
 
-                if not min_hp:
-                    break
+                passengers: 'Set' = medivac.passengers
+                passengers_amount = len(passengers)
 
-                medivac.move(min_hp)
+                if passengers_amount > 0:
+                    if passengers_amount < 3:
+                        continue
+
+                    if not medivac.is_idle:
+                        continue
+
+                    # all enemis in sight of medivac
+                    enemies = self.enemy_units
+                    enemies = enemies.closer_than(
+                        medivac.sight_range, medivac.position)
+
+                    if enemies.amount == 0:
+                        enemies = self.enemy_structures
+                        enemies = enemies.closer_than(
+                            medivac.sight_range, medivac.position)
+
+                    if enemies.amount > 0:
+                        medivac(AbilityId.UNLOADALLAT, enemies.first.position)
+                    else:
+                        expansion_locations: 'List[Point2]' = self.expansion_locations_list
+                        expansion_locations_len = len(expansion_locations)
+                        random_location = expansion_locations[random.randrange(
+                            expansion_locations_len)]
+
+                        medivac.move(random_location)
+
+                else:
+                    min_hp = min(self.units.filter(lambda unit: not (
+                        unit.type_id in {UnitTypeId.SCV, UnitTypeId.MEDIVAC})),
+                        key=lambda e: (e.health + e.shield, e.tag))
+
+                    if not min_hp:
+                        break
+
+                    medivac.move(min_hp)
             except:
                 pass
-
-        for marine in self.units(UnitTypeId.MARINE):
-            if marine.health_percentage > 70 and self.enemy_units.in_attack_range_of(marine) \
-                    and marine.in_ability_cast_range(AbilityId.BARRACKSTECHLABRESEARCH_STIMPACK):
-                marine(AbilityId.BARRACKSTECHLABRESEARCH_STIMPACK)
 
     def random_location_variance(self, position):
         x = position[0]
         y = position[1]
 
-        x += ((random.randrange(-20, 20))/100) * x
-        y += ((random.randrange(-20, 20))/100) * y
+        x += ((random.randrange(-80, 80))/100) * x
+        y += ((random.randrange(-80, 80))/100) * y
 
         if x < 0:
             x = 0
@@ -405,7 +417,7 @@ class ParsleyBot(BotAI):
 
         return Point2((x, y))
 
-    def army_attack(self):
+    def army_attack(self, iteration: 'int'):
         enemies = self.enemy_units
 
         for unit in self.units:
@@ -415,6 +427,8 @@ class ParsleyBot(BotAI):
             cc_defense = False
 
             if enemies.amount > 0:
+                self.last_enemy_seen = iteration
+
                 in_sight = enemies.closer_than(unit.sight_range, unit)
                 if in_sight.amount > 0:
                     if not unit.is_idle:
@@ -470,7 +484,7 @@ class ParsleyBot(BotAI):
                 if not unit.is_idle:
                     continue
 
-                if self.army_count >= 20:
+                if self.army_count >= MIN_ARMY_SIZE + 9000:
                     nearest_enemy_structures = self.enemy_structures
 
                     if nearest_enemy_structures:
@@ -481,3 +495,26 @@ class ParsleyBot(BotAI):
                             self.enemy_start_locations[0])
 
                     unit.attack(position)
+
+                    # check if unit can move to position
+                    if not self.in_pathing_grid(position):
+                        medivac = None
+                        try:
+                            medivac = self.units(
+                                UnitTypeId.MEDIVAC).ready.random
+                        except:
+                            pass
+
+                        if medivac and len(medivac.passengers) < 6:
+                            medivac(AbilityId.LOAD, unit)
+                            medivac(AbilityId.UNLOADALLAT, position)
+
+                if self.last_enemy_seen > 0 and iteration - self.last_enemy_seen > 350:
+                    medivac = None
+                    try:
+                        medivac = self.units(UnitTypeId.MEDIVAC).ready.random
+                    except:
+                        pass
+
+                    if medivac and len(medivac.passengers) < 6:
+                        medivac(AbilityId.LOAD, unit)

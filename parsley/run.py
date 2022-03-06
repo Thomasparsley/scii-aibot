@@ -6,6 +6,7 @@ from sc2.player import Bot, Computer
 
 # Load bot
 from parsley_bot import ParsleyBot
+from empty_bot import EmptyBot
 bot = Bot(Race.Terran, ParsleyBot())
 
 # Start game
@@ -19,7 +20,7 @@ if __name__ == '__main__':
         # Local game
         print("Starting local game...")
         sc2.run_game(sc2.maps.get("sc2-ai-cup-2021"), [
-            Bot(Race.Terran, ParsleyBot(), name=f"Bot1"),
+            Bot(Race.Terran, EmptyBot(), name=f"EmtyBot"),
             Bot(Race.Terran, ParsleyBot(), name=f"Bot2"),
-            #Computer(sc2.Race.Terran, Difficulty.Hard)
+            #Computer(sc2.Race.Terran, Difficulty.Hard),
         ], realtime=False)

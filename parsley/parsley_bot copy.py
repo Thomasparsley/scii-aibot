@@ -17,7 +17,7 @@ FRIENDS_RADIUS = 7
 UNIT_MOVE_DISTANCE = 0.1
 
 
-class ParsleyBot(BotAI):
+class ParsleyBotCopy(BotAI):
 
     async def on_step(self, iteration):
         self.army_training()
