@@ -508,13 +508,13 @@ class ParsleyBot(BotAI):
                         if medivac and len(medivac.passengers) < 6:
                             medivac(AbilityId.LOAD, unit)
                             medivac(AbilityId.UNLOADALLAT, position)
+                            continue
 
-                if self.last_enemy_seen > 0 and iteration - self.last_enemy_seen > 350:
-                    medivac = None
-                    try:
-                        medivac = self.units(UnitTypeId.MEDIVAC).ready.random
-                    except:
-                        pass
+                medivac = None
+                try:
+                    medivac = self.units(UnitTypeId.MEDIVAC).ready.random
+                except:
+                    pass
 
-                    if medivac and len(medivac.passengers) < 6:
-                        medivac(AbilityId.LOAD, unit)
+                if medivac and len(medivac.passengers) < 6:
+                    medivac(AbilityId.LOAD, unit)
