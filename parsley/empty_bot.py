@@ -8,10 +8,6 @@ from sc2.ids.ability_id import AbilityId
 
 from sc2.unit import Unit
 
-MAX_WORKER_AMOUNT = 80
-MAX_SUPPLY = 200
-MIN_ARMY_SIZE = 20
-
 
 class EmptyBot(BotAI):
 
